@@ -1,0 +1,19 @@
+[Unit]
+Description=fx-agent OANDA pricing stream consumer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hassan
+Group=hassan
+WorkingDirectory=/home/hassan/projects/fx-agent
+EnvironmentFile=/home/hassan/projects/fx-agent/.env
+ExecStart=/home/hassan/projects/fx-agent/.venv/bin/python -m fx_agent.cli.main stream
+Restart=always
+RestartSec=10
+StandardOutput=append:/home/hassan/projects/fx-agent/logs/fx-stream.log
+StandardError=append:/home/hassan/projects/fx-agent/logs/fx-stream.log
+
+[Install]
+WantedBy=multi-user.target

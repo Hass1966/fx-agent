@@ -1,0 +1,77 @@
+{
+  "title": "fx-agent / 04 Risk & Bias",
+  "uid": "fx-risk",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {"from": "now-30d", "to": "now"},
+  "tags": ["fx-agent"],
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Daily drawdown vs limit",
+      "gridPos": {"x": 0, "y": 0, "w": 6, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "fx_drawdown_daily_pct / fx_drawdown_daily_limit_pct"}],
+      "fieldConfig": {"defaults": {"unit": "percentunit", "thresholds": {"steps": [{"value": null, "color": "green"}, {"value": 0.6, "color": "yellow"}, {"value": 0.9, "color": "red"}]}}}
+    },
+    {
+      "type": "stat",
+      "title": "Monthly drawdown",
+      "gridPos": {"x": 6, "y": 0, "w": 6, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "fx_drawdown_monthly_pct"}],
+      "fieldConfig": {"defaults": {"unit": "percentunit"}}
+    },
+    {
+      "type": "stat",
+      "title": "Total exposure (GBP)",
+      "gridPos": {"x": 12, "y": 0, "w": 6, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "fx_total_exposure_gbp"}],
+      "fieldConfig": {"defaults": {"unit": "currencyGBP"}}
+    },
+    {
+      "type": "stat",
+      "title": "Net USD exposure",
+      "gridPos": {"x": 18, "y": 0, "w": 6, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "fx_net_usd_exposure_gbp"}],
+      "fieldConfig": {"defaults": {"unit": "currencyGBP"}}
+    },
+    {
+      "type": "timeseries",
+      "title": "Trade frequency by pair (bias)",
+      "gridPos": {"x": 0, "y": 4, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "sum by (pair) (rate(fx_trades_total[1d]))"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Trade frequency by session (bias)",
+      "gridPos": {"x": 12, "y": 4, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "sum by (session) (rate(fx_trades_total[1d]))"}]
+    },
+    {
+      "type": "table",
+      "title": "Risk config (live)",
+      "gridPos": {"x": 0, "y": 12, "w": 12, "h": 6},
+      "datasource": {"type": "postgres", "uid": "pg_fxagent"},
+      "targets": [{
+        "format": "table",
+        "rawSql": "SELECT key, value, updated_at FROM risk_config ORDER BY key"
+      }]
+    },
+    {
+      "type": "table",
+      "title": "Recent risk events",
+      "gridPos": {"x": 12, "y": 12, "w": 12, "h": 6},
+      "datasource": {"type": "postgres", "uid": "pg_fxagent"},
+      "targets": [{
+        "format": "table",
+        "rawSql": "SELECT ts, severity, kind, message FROM risk_events ORDER BY ts DESC LIMIT 50"
+      }]
+    }
+  ]
+}

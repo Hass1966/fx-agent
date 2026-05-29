@@ -1,0 +1,45 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    project: fx-agent
+    env: local
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: fx-api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["host.docker.internal:8181"]
+        labels:
+          service: fx-api
+
+  - job_name: fx-agent-loop
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["host.docker.internal:8282"]
+        labels:
+          service: fx-agent-loop
+
+  - job_name: fx-stream
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["host.docker.internal:8383"]
+        labels:
+          service: fx-stream
+
+  - job_name: postgres
+    static_configs:
+      - targets: ["postgres-exporter:9187"]
+        labels:
+          service: postgres
+
+  - job_name: mlflow
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["mlflow:5000"]
+        labels:
+          service: mlflow

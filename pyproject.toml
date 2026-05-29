@@ -1,0 +1,183 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fx-agent"
+version = "0.1.0"
+description = "Event-driven FX paper-trading agent (OANDA practice, LangGraph, RAG, LightGBM+PyTorch)"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Hassan Shuman" }]
+
+dependencies = [
+  # --- core ---
+  "pydantic>=2.7,<3",
+  "pydantic-settings>=2.3,<3",
+  "python-dotenv>=1.0,<2",
+  "httpx>=0.27,<1",
+  "tenacity>=8.3,<10",
+  "structlog>=24.1,<25",
+  "rich>=13.7,<15",
+  "typer>=0.12,<1",
+  "orjson>=3.10,<4",
+
+  # --- web / api ---
+  "fastapi>=0.115,<1",
+  "uvicorn[standard]>=0.30,<1",
+  "starlette>=0.38,<1",
+
+  # --- db ---
+  "sqlalchemy[asyncio]>=2.0.30,<3",
+  "asyncpg>=0.29,<1",
+  "psycopg[binary]>=3.1,<4",
+  "alembic>=1.13,<2",
+
+  # --- scheduling ---
+  "prefect>=2.19,<3",
+
+  # --- data science ---
+  "numpy>=1.26,<3",
+  "pandas>=2.2,<3",
+  "scipy>=1.13,<2",
+  "scikit-learn>=1.5,<2",
+  "lightgbm>=4.3,<5",
+  "torch>=2.3,<3",
+
+  # --- experiment tracking ---
+  "mlflow>=2.13,<3",
+
+  # --- rag / llm ---
+  "sentence-transformers>=3.0,<6",
+  "faiss-cpu>=1.8,<2",
+  "ollama>=0.3,<1",
+  "langchain-core>=0.3,<1",
+  "langgraph>=0.2,<1",
+  "tiktoken>=0.7,<1",
+
+  # --- scraping ---
+  "beautifulsoup4>=4.12,<5",
+  "lxml>=5.2,<7",
+  "feedparser>=6.0,<7",
+  "selectolax>=0.3,<1",
+  "pypdf>=4.2,<6",
+
+  # --- observability ---
+  "prometheus-client>=0.20,<1",
+  "python-json-logger>=2.0,<4",
+
+  # --- misc ---
+  "pytz>=2024.1",
+  "python-dateutil>=2.9",
+  "pyarrow>=16.0,<22",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.2,<9",
+  "pytest-asyncio>=0.23,<1",
+  "pytest-cov>=5.0,<7",
+  "pytest-mock>=3.14,<4",
+  "anyio>=4.4,<5",
+  "ruff>=0.5,<1",
+  "mypy>=1.10,<2",
+  "types-python-dateutil",
+  "types-pytz",
+  "freezegun>=1.5,<2",
+  "respx>=0.21,<1",
+  "ipykernel",
+]
+
+[project.scripts]
+fx = "fx_agent.cli.main:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"fx_agent" = ["py.typed"]
+
+# -------------------- ruff --------------------
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+  "E", "F", "W",   # pycodestyle / pyflakes
+  "I",             # isort
+  "B",             # bugbear
+  "UP",            # pyupgrade
+  "ASYNC",         # async correctness
+  "S",             # security
+  "A",             # builtins shadowing
+  "C4",            # comprehensions
+  "RET",           # return correctness
+  "SIM",           # simplifications
+  "TID",           # tidy imports
+  "PL",            # pylint subset
+  "RUF",
+]
+ignore = [
+  "PLR0913",   # too many arguments — common for ML
+  "PLR2004",   # magic value comparisons
+  "S101",      # assert in tests
+  "S311",      # randomness (non-crypto)
+  "RUF012",    # mutable class attrs (pydantic compat)
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "PLR2004", "ASYNC"]
+"migrations/**" = ["E501", "F401"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+# -------------------- mypy --------------------
+[tool.mypy]
+python_version = "3.12"
+strict_optional = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+disallow_untyped_defs = false   # pragmatic — we type the public surface
+check_untyped_defs = true
+plugins = ["pydantic.mypy"]
+exclude = ["build/", "dist/", "migrations/"]
+
+# -------------------- pytest --------------------
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = [
+  "-ra",
+  "--strict-markers",
+  "--strict-config",
+  "--tb=short",
+  "--cov=fx_agent",
+  "--cov-report=term-missing",
+]
+markers = [
+  "unit: fast in-process tests",
+  "integration: requires postgres/ollama/external services",
+  "live: hits OANDA practice or FRED — opt-in only",
+]
+
+# -------------------- coverage --------------------
+[tool.coverage.run]
+source = ["fx_agent"]
+branch = true
+omit = [
+  "*/migrations/*",
+  "*/cli/*",
+]
+
+[tool.coverage.report]
+exclude_lines = [
+  "pragma: no cover",
+  "raise NotImplementedError",
+  "if TYPE_CHECKING:",
+  "if __name__ == .__main__.:",
+]

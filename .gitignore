@@ -1,0 +1,85 @@
+# ---------- secrets ----------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ---------- python ----------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# pytest / mypy / ruff / coverage
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+.tox/
+
+# ---------- ML / data ----------
+mlruns/
+mlartifacts/
+data/raw/
+data/processed/
+data/feature_store/
+models/checkpoints/
+vector_store/*.faiss
+vector_store/*.pkl
+*.bin
+
+# ---------- node ----------
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/coverage/
+
+# ---------- docker ----------
+.docker_volumes/
+
+# ---------- ide / os ----------
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# ---------- logs ----------
+logs/
+*.log
+
+# ---------- alembic ----------
+# keep versions, ignore offline-render artifacts
+*.sql
+
+# ---------- prefect ----------
+.prefect/
+prefect.db
+
+# ---------- local scratch ----------
+scratch/
+notebooks/local/

@@ -1,0 +1,72 @@
+{
+  "title": "fx-agent / 01 Trading P&L (GBP)",
+  "uid": "fx-pnl",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {"from": "now-30d", "to": "now"},
+  "tags": ["fx-agent"],
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Equity (GBP)",
+      "gridPos": {"x": 0, "y": 0, "w": 6, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "fx_equity_gbp"}],
+      "fieldConfig": {"defaults": {"unit": "currencyGBP"}}
+    },
+    {
+      "type": "stat",
+      "title": "Daily P&L (GBP)",
+      "gridPos": {"x": 6, "y": 0, "w": 6, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "fx_pnl_daily_gbp"}],
+      "fieldConfig": {"defaults": {"unit": "currencyGBP"}}
+    },
+    {
+      "type": "stat",
+      "title": "Open positions",
+      "gridPos": {"x": 12, "y": 0, "w": 6, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "fx_open_positions"}]
+    },
+    {
+      "type": "stat",
+      "title": "Trades today",
+      "gridPos": {"x": 18, "y": 0, "w": 6, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "increase(fx_trades_total[24h])"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Equity curve (GBP)",
+      "gridPos": {"x": 0, "y": 4, "w": 12, "h": 10},
+      "datasource": {"type": "postgres", "uid": "pg_fxagent"},
+      "targets": [{
+        "format": "time_series",
+        "rawSql": "SELECT ts AS time, equity_gbp AS value FROM equity_curve WHERE $__timeFilter(ts) ORDER BY ts"
+      }]
+    },
+    {
+      "type": "timeseries",
+      "title": "Drawdown (% of peak)",
+      "gridPos": {"x": 12, "y": 4, "w": 12, "h": 10},
+      "datasource": {"type": "postgres", "uid": "pg_fxagent"},
+      "targets": [{
+        "format": "time_series",
+        "rawSql": "SELECT ts AS time, drawdown_pct AS value FROM equity_curve WHERE $__timeFilter(ts) ORDER BY ts"
+      }],
+      "fieldConfig": {"defaults": {"unit": "percentunit"}}
+    },
+    {
+      "type": "table",
+      "title": "Open positions",
+      "gridPos": {"x": 0, "y": 14, "w": 24, "h": 8},
+      "datasource": {"type": "postgres", "uid": "pg_fxagent"},
+      "targets": [{
+        "format": "table",
+        "rawSql": "SELECT pair, side, units, entry_price, unrealised_gbp, opened_at FROM positions WHERE status='OPEN' ORDER BY opened_at DESC"
+      }]
+    }
+  ]
+}

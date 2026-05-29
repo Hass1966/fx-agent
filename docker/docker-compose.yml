@@ -1,0 +1,156 @@
+# =============================================================================
+# fx-agent observability + storage stack
+# All ports are deliberately shifted to avoid clashes with Alpha Signal services.
+# =============================================================================
+name: fx-agent
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+services:
+  # ---------------------------------------------------------------------------
+  # Postgres — fx-agent's own DB, separate from Alpha Signal's (5434)
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: fx-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-fxagent}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_DB: ${POSTGRES_DB:-fxagent}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports:
+      - "${FX_POSTGRES_PORT:-5435}:5432"
+    volumes:
+      - fx_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-fxagent} -d ${POSTGRES_DB:-fxagent}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *default-logging
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.15.0
+    container_name: fx-pg-exporter
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER:-fxagent}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/${POSTGRES_DB:-fxagent}?sslmode=disable"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "9187:9187"
+    logging: *default-logging
+
+  # ---------------------------------------------------------------------------
+  # Prometheus — scrapes fx-api, mlflow, postgres-exporter, itself
+  # ---------------------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: fx-prometheus
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=30d"
+      - "--web.enable-lifecycle"
+    ports:
+      - "${FX_PROMETHEUS_PORT:-9091}:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - fx_prom_data:/prometheus
+    extra_hosts:
+      # so prometheus can reach host-running fx-api & mlflow
+      - "host.docker.internal:host-gateway"
+    logging: *default-logging
+
+  # ---------------------------------------------------------------------------
+  # Loki + Promtail — logs aggregation
+  # ---------------------------------------------------------------------------
+  loki:
+    image: grafana/loki:3.1.1
+    container_name: fx-loki
+    restart: unless-stopped
+    command: -config.file=/etc/loki/loki-config.yml
+    ports:
+      - "${FX_LOKI_PORT:-3101}:3100"
+    volumes:
+      - ./loki/loki-config.yml:/etc/loki/loki-config.yml:ro
+      - fx_loki_data:/loki
+    logging: *default-logging
+
+  promtail:
+    image: grafana/promtail:3.1.1
+    container_name: fx-promtail
+    restart: unless-stopped
+    command: -config.file=/etc/promtail/promtail-config.yml
+    volumes:
+      - ./loki/promtail-config.yml:/etc/promtail/promtail-config.yml:ro
+      - ../logs:/var/log/fx-agent:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - loki
+    logging: *default-logging
+
+  # ---------------------------------------------------------------------------
+  # Grafana — dashboards auto-provisioned from ./grafana/dashboards/
+  # ---------------------------------------------------------------------------
+  grafana:
+    image: grafana/grafana-oss:11.2.2
+    container_name: fx-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_INSTALL_PLUGINS: ""
+      GF_FEATURE_TOGGLES_ENABLE: "publicDashboards"
+    ports:
+      - "${FX_GRAFANA_PORT:-3003}:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - fx_grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+      - loki
+    logging: *default-logging
+
+  # ---------------------------------------------------------------------------
+  # MLflow — backed by its own DB in postgres, artifacts on volume
+  # ---------------------------------------------------------------------------
+  mlflow:
+    build:
+      context: ./mlflow
+    container_name: fx-mlflow
+    restart: unless-stopped
+    environment:
+      BACKEND_STORE_URI: "postgresql://${POSTGRES_USER:-fxagent}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/mlflow"
+      ARTIFACT_ROOT: "/mlartifacts"
+    command: >
+      mlflow server
+      --host 0.0.0.0
+      --port 5000
+      --backend-store-uri postgresql://${POSTGRES_USER:-fxagent}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/mlflow
+      --default-artifact-root /mlartifacts
+      --serve-artifacts
+    ports:
+      - "${FX_MLFLOW_PORT:-5003}:5000"
+    volumes:
+      - fx_mlartifacts:/mlartifacts
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging: *default-logging
+
+volumes:
+  fx_pg_data:
+  fx_prom_data:
+  fx_loki_data:
+  fx_grafana_data:
+  fx_mlartifacts:

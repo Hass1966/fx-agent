@@ -1,0 +1,19 @@
+[Unit]
+Description=fx-agent Prefect deployments (data + ML schedules)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hassan
+Group=hassan
+WorkingDirectory=/home/hassan/projects/fx-agent
+EnvironmentFile=/home/hassan/projects/fx-agent/.env
+ExecStart=/home/hassan/projects/fx-agent/.venv/bin/python -m fx_agent.scheduling.deployments
+Restart=always
+RestartSec=15
+StandardOutput=append:/home/hassan/projects/fx-agent/logs/fx-prefect.log
+StandardError=append:/home/hassan/projects/fx-agent/logs/fx-prefect.log
+
+[Install]
+WantedBy=multi-user.target
