@@ -119,6 +119,12 @@ async def run_loop_once() -> dict[str, int]:
                 _log.error("loop.tick_timeout", pair=pair, tick_id=tick_id)
                 final = state
                 final["outcome"] = "REJECT"
+            except Exception as e:  # noqa: BLE001 - per-pair containment
+                # One pair's failure must not abort the whole tick.
+                _log.error("loop.pair_failed", pair=pair, tick_id=tick_id,
+                           error_type=type(e).__name__, error=str(e)[:300])
+                final = state
+                final["outcome"] = "REJECT"
             outcome = (final or state).get("outcome", "HOLD")
             outcomes[outcome] = outcomes.get(outcome, 0) + 1
 
@@ -137,6 +143,8 @@ async def run_loop_once() -> dict[str, int]:
             cash_gbp=cash_gbp,
             open_pnl_gbp=open_pnl_gbp,
             realised_pnl_today_gbp=0.0,    # left at 0 until intraday reconciliation
+            pricing=pricing,
+            fx=fx,
         )
         return outcomes
     finally:

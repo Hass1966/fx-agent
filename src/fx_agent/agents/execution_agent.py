@@ -3,6 +3,11 @@
 If `state["mode"]` is "supervised" we record an OPEN-pending decision and
 let the UI approve it via the /decisions/{id}/approve endpoint. In
 autonomous mode we submit immediately through the Broker.
+
+Close-on-flip: when Risk Agent set `state["close_existing"]=True` (the
+opposite-side signal cleared the conviction gate), this node flattens the
+broker position via `close_all_for_pair` regardless of mode. Closing a
+losing position is the SAFE action and doesn't need human approval.
 """
 
 from __future__ import annotations
@@ -12,10 +17,10 @@ from datetime import UTC, datetime
 from ..constants import Side
 from ..exceptions import BrokerError
 from ..execution.broker import Broker
-from ..execution.orders import OrderRequest, submit_order
+from ..execution.orders import OrderRequest, close_all_for_pair, submit_order
 from ..features.price_features import dominant_session_for_ts
 from ..logging_setup import get_logger
-from ..metrics import agent_decisions_total, agent_step_duration_seconds
+from ..metrics import agent_step_duration_seconds
 from .reasoning_log import finalise_decision, write_step
 from .state import AgentState
 
@@ -27,6 +32,10 @@ async def execution_node(state: AgentState) -> AgentState:
     pair = state["pair"]
     decision_id = state.get("decision_id")
 
+    # ---- CLOSE-ON-FLIP — fires regardless of mode; safer than holding ----
+    if state.get("close_existing"):
+        return await _close_existing(state, pair, started_at)
+
     if not state.get("risk_ok"):
         # risk already rejected — write HOLD/REJECT and stop here
         outcome = "REJECT" if state.get("risk_reason") not in (None, "ok") else "HOLD"
@@ -37,7 +46,6 @@ async def execution_node(state: AgentState) -> AgentState:
     mode = state.get("mode", "supervised")
     if mode != "autonomous":
         await _finalise(state, "OPEN", "awaiting human approval (supervised mode)")
-        agent_decisions_total.labels(pair=pair, outcome="OPEN").inc()
         await _trace(state, started_at, executed=False)
         return state
 
@@ -66,13 +74,37 @@ async def execution_node(state: AgentState) -> AgentState:
             state["order_id"] = order.id
             state["executed"] = True
             await _finalise(state, "OPEN", f"executed: units={signed_units}")
-            agent_decisions_total.labels(pair=pair, outcome="OPEN").inc()
         except BrokerError as e:
             await _finalise(state, "REJECT", f"broker rejected: {e}")
-            agent_decisions_total.labels(pair=pair, outcome="REJECT").inc()
     finally:
         await broker.aclose()
     await _trace(state, started_at, executed=state.get("executed", False))
+    return state
+
+
+async def _close_existing(state: AgentState, pair: str, started_at: datetime) -> AgentState:
+    """Flatten the existing position for `pair` (close-on-signal-flip)."""
+    reason = state.get("close_reason") or "close_on_flip"
+    broker = Broker()
+    closed_count = 0
+    error: str | None = None
+    try:
+        try:
+            closed_count = await close_all_for_pair(pair, broker=broker, reason=reason)
+        except BrokerError as e:
+            error = str(e)
+            _log.error("execution.close_failed", pair=pair, error=str(e))
+    finally:
+        await broker.aclose()
+
+    outcome = "CLOSE" if closed_count > 0 and error is None else "REJECT"
+    rationale = (
+        f"close-on-flip: closed {closed_count} positions ({reason})"
+        if outcome == "CLOSE" else f"close-on-flip failed: {error}"
+    )
+    await _finalise(state, outcome, rationale)
+    state["executed"] = outcome == "CLOSE"
+    await _trace(state, started_at, executed=state["executed"])
     return state
 
 

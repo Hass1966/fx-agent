@@ -83,6 +83,13 @@ class Settings(BaseSettings):
     agent_mode: Literal["supervised", "autonomous"] = "supervised"
     agent_loop_interval_s: int = 60
     agent_decision_timeout_s: int = 120
+    # Which signal source the Signal agent uses.
+    #   baseline_ai = baseline (carry+trend) + AI overlay (walk-forward retrained
+    #                 LightGBM+MLP+isotonic + RAG hawkishness). Validated 2026-05-29
+    #                 (Sharpe +0.19 vs baseline -0.01 net of costs).
+    #   ensemble    = bare ml.predict_latest. Kept for fallback / comparison.
+    signal_mode: Literal["baseline_ai", "ensemble"] = "baseline_ai"
+    signal_ai_embargo_days: int = 5
 
     # ---- alerts ----
     telegram_bot_token: SecretStr = SecretStr("")

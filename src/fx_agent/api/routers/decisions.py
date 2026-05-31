@@ -4,7 +4,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import select, text as sql_text
 
 from ...db.models import Decision, DecisionStep, ReasoningLog
 from ..deps import SessionDep
@@ -33,6 +33,7 @@ class DecisionOut(BaseModel):
     risk_gbp: float | None
     mode: str
     approved_by: str | None
+    risk_reason: str | None = None      # NEW — joined from risk decision_step
     steps: list[StepOut] = []
     reasoning: list[dict] = []
 
@@ -42,20 +43,55 @@ async def list_decisions(
     session: SessionDep,
     pair: str | None = None,
     outcome: str | None = None,
+    risk_reason: str | None = None,
     limit: int = 100,
 ) -> list[DecisionOut]:
-    q = select(Decision).order_by(Decision.ts.desc()).limit(limit)
+    """
+    Returns recent decisions, each annotated with the Risk agent's
+    `risk_reason` so the dashboard can show *why* something was rejected
+    without a second round-trip.
+    """
+    q = select(Decision).order_by(Decision.ts.desc()).limit(limit * 3 if risk_reason else limit)
     if pair:
         q = q.where(Decision.pair == pair)
     if outcome:
         q = q.where(Decision.outcome == outcome)
     rows = (await session.execute(q)).scalars().all()
-    return [DecisionOut(
-        id=d.id, ts=d.ts, pair=d.pair, outcome=d.outcome, side=d.side,
-        confidence=d.confidence, rationale=d.rationale,
-        requested_units=d.requested_units, risk_gbp=d.risk_gbp,
-        mode=d.mode, approved_by=d.approved_by,
-    ) for d in rows]
+    if not rows:
+        return []
+
+    # Bulk fetch the risk_reason for these decision ids in one query.
+    ids = [d.id for d in rows]
+    reason_rows = (
+        await session.execute(
+            select(
+                DecisionStep.decision_id,
+                DecisionStep.outputs["risk_reason"].astext.label("reason"),
+            )
+            .where(
+                DecisionStep.decision_id.in_(ids),
+                DecisionStep.agent == "risk",
+                DecisionStep.outputs["risk_reason"].astext.is_not(None),
+            )
+        )
+    ).all()
+    reason_by_did = {did: r for did, r in reason_rows if r}
+
+    out: list[DecisionOut] = []
+    for d in rows:
+        reason = reason_by_did.get(d.id)
+        if risk_reason and reason != risk_reason:
+            continue
+        out.append(DecisionOut(
+            id=d.id, ts=d.ts, pair=d.pair, outcome=d.outcome, side=d.side,
+            confidence=d.confidence, rationale=d.rationale,
+            requested_units=d.requested_units, risk_gbp=d.risk_gbp,
+            mode=d.mode, approved_by=d.approved_by,
+            risk_reason=reason,
+        ))
+        if len(out) >= limit:
+            break
+    return out
 
 
 @router.get("/{decision_id}", response_model=DecisionOut)

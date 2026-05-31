@@ -81,6 +81,15 @@ class OandaClient:
                     raise TransientIngestionError(f"OANDA 5xx: {resp.status_code}")
                 if resp.status_code == 401:
                     raise BrokerDisconnected("OANDA auth rejected")
+                # Surface OANDA's machine-readable rejection details (price/precision
+                # mismatch, insufficient margin, etc.) instead of letting httpx raise
+                # a bare HTTPStatusError that escapes BrokerError-aware callers.
+                if 400 <= resp.status_code < 500:
+                    from ...exceptions import BrokerRejected
+                    body = (resp.text or "")[:500]
+                    raise BrokerRejected(
+                        f"OANDA {resp.status_code} {method} {path}: {body}"
+                    )
                 resp.raise_for_status()
                 return resp
         raise RuntimeError("unreachable")  # pragma: no cover

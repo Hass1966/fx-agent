@@ -11,6 +11,7 @@ from .decisions import Decision, DecisionStep, ReasoningLog
 from .events import COTReport, MacroEvent
 from .features import FeatureSnapshot
 from .instruments import Pair
+from .calibration_live import PredictionOutcome
 from .ml import Calibration, ModelArtifact, Prediction
 from .prices import PriceBar
 from .risk import DrawdownState, KillSwitchState, RiskConfig, RiskEvent
@@ -32,6 +33,7 @@ __all__ = [
     "ModelArtifact",
     "Order",
     "Pair",
+    "PredictionOutcome",
     "Position",
     "Prediction",
     "PriceBar",

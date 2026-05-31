@@ -22,6 +22,8 @@ from ..metrics import render
 from .middleware import RequestIdMiddleware
 from .routers import (
     alerts,
+    backtest,
+    dashboard,
     decisions,
     health,
     mode,
@@ -78,6 +80,8 @@ def create_app() -> FastAPI:
     app.include_router(mode.router, prefix=api_v1)
     app.include_router(research.router, prefix=api_v1)
     app.include_router(alerts.router, prefix=api_v1)
+    app.include_router(backtest.router, prefix=api_v1)
+    app.include_router(dashboard.router, prefix=api_v1)
     return app
 
 

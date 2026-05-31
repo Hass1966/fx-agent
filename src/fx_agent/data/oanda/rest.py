@@ -55,7 +55,14 @@ class OandaREST:
 
     # ---------- pricing ----------
     async def get_pricing_mid(self, instrument: str) -> float:
-        """Latest mid price for one instrument. Raises IngestionError if unavailable."""
+        """Latest mid price for one instrument. Raises IngestionError if unavailable.
+
+        We catch both `httpx.HTTPStatusError` (legacy) and `BrokerRejected`
+        (current). The client now converts 4xx into `BrokerRejected` before
+        it reaches us, but either way the caller's inverse-pair fallback
+        in `fx_conversion.OandaRateProvider._direct` needs to see
+        `IngestionError` to know to try `<quote>_<base>`.
+        """
         try:
             resp = await self._client.request(
                 "GET",
@@ -63,12 +70,13 @@ class OandaREST:
                 params={"instruments": instrument},
             )
         except httpx.HTTPStatusError as e:
-            # e.g. 400 "Invalid Instrument" for a name that doesn't exist on OANDA
-            # (USD_GBP etc.). Surface as IngestionError so callers' inverse-pair
-            # fallback (see fx_conversion.OandaRateProvider._direct) can kick in.
             raise IngestionError(
                 f"pricing unavailable for {instrument}: {e.response.status_code}"
             ) from e
+        except BrokerRejected as e:
+            # Most common case: OANDA returns 400 "Invalid Instrument" for
+            # crosses we don't have a direct listing for (e.g. JPY_USD).
+            raise IngestionError(f"pricing unavailable for {instrument}: {e}") from e
         data = resp.json()
         prices = data.get("prices") or []
         if not prices:
@@ -154,6 +162,17 @@ class OandaREST:
         return resp.json().get("trades", [])
 
     # ---------- orders ----------
+    @staticmethod
+    def _price_precision(pair: str) -> int:
+        """Decimal places OANDA accepts on order prices for this instrument.
+
+        OANDA enforces per-instrument `displayPrecision`. The seven majors
+        split cleanly: JPY pairs use 3 decimals (pip = 0.01); everything
+        else uses 5 (pip = 0.0001). Sending a higher-precision price for
+        a JPY pair gets a 400 Bad Request from /v3/.../orders.
+        """
+        return 3 if "JPY" in pair.upper() else 5
+
     async def submit_market_order(
         self,
         pair: str,
@@ -164,6 +183,7 @@ class OandaREST:
         client_extensions_id: str | None = None,
     ) -> dict[str, Any]:
         """Submit a market order. Positive units = long, negative = short."""
+        prec = self._price_precision(pair)
         order: dict[str, Any] = {
             "type": "MARKET",
             "instrument": pair,
@@ -172,9 +192,13 @@ class OandaREST:
             "positionFill": "DEFAULT",
         }
         if stop_loss_price is not None:
-            order["stopLossOnFill"] = {"price": f"{stop_loss_price:.5f}", "timeInForce": "GTC"}
+            order["stopLossOnFill"] = {
+                "price": f"{stop_loss_price:.{prec}f}", "timeInForce": "GTC",
+            }
         if take_profit_price is not None:
-            order["takeProfitOnFill"] = {"price": f"{take_profit_price:.5f}", "timeInForce": "GTC"}
+            order["takeProfitOnFill"] = {
+                "price": f"{take_profit_price:.{prec}f}", "timeInForce": "GTC",
+            }
         if client_extensions_id is not None:
             order["clientExtensions"] = {"id": client_extensions_id}
 

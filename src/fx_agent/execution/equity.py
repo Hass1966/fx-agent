@@ -14,12 +14,16 @@ from sqlalchemy import select
 from ..db.engine import get_session
 from ..db.models import EquityPoint, Position
 from ..logging_setup import get_logger
+from ..constants import PAIR_BASE_CCY, PAIR_QUOTE_CCY
+from ..data.fx_conversion import FXConverter
 from ..metrics import (
     equity_gbp as equity_gbp_metric,
 )
 from ..metrics import (
+    net_usd_exposure_gbp,
     open_positions,
     pnl_daily_gbp,
+    total_exposure_gbp,
 )
 from ..risk.drawdown import DrawdownStateMachine
 from ..risk.limits import RiskLimits
@@ -38,6 +42,8 @@ class EquityWriter:
         cash_gbp: float,
         open_pnl_gbp: float,
         realised_pnl_today_gbp: float,
+        pricing: dict[str, dict[str, float]] | None = None,
+        fx: FXConverter | None = None,
     ) -> EquityPoint:
         equity = cash_gbp + open_pnl_gbp
         now = datetime.now(tz=UTC)
@@ -67,6 +73,40 @@ class EquityWriter:
         # backfill the metrics that are easier to set here
         equity_gbp_metric.set(equity)
         pnl_daily_gbp.set(realised_pnl_today_gbp + open_pnl_gbp)
+
+        # Exposure gauges — total notional and net long/short USD position,
+        # both expressed in GBP. Pricing & fx are optional; if either is
+        # missing the gauges are zeroed (the loop usually passes both).
+        if pricing is not None and fx is not None:
+            total_gbp = 0.0
+            net_usd_gbp = 0.0
+            for pos in n_open_pos:
+                mid = pricing.get(pos.pair, {}).get("mid")
+                if mid is None:
+                    continue
+                quote_ccy = PAIR_QUOTE_CCY[pos.pair]
+                # |notional in quote| → GBP
+                try:
+                    notional_gbp = await fx.position_notional_gbp(
+                        pos.pair, pos.units, mid
+                    )
+                except Exception:
+                    continue
+                total_gbp += notional_gbp
+                # USD-leg signed (LONG of *USD_*** = short USD when pair has USD as quote)
+                base = PAIR_BASE_CCY[pos.pair]
+                side_sign = 1 if pos.side == "LONG" else -1
+                if base == "USD":
+                    # Long USD_JPY = long USD
+                    net_usd_gbp += side_sign * notional_gbp
+                elif quote_ccy == "USD":
+                    # Long EUR_USD = short USD
+                    net_usd_gbp -= side_sign * notional_gbp
+            total_exposure_gbp.set(total_gbp)
+            net_usd_exposure_gbp.set(net_usd_gbp)
+        else:
+            total_exposure_gbp.set(0.0)
+            net_usd_exposure_gbp.set(0.0)
 
         _log.info(
             "equity.tick",

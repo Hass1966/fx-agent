@@ -7,12 +7,14 @@ risk rule firings, RAG hits).
 
 from __future__ import annotations
 
+import contextlib
 from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
 
 from ..db.engine import get_session
+from ..metrics import agent_decisions_total
 from ..db.models import Decision, DecisionStep, ReasoningLog
 from ..logging_setup import get_logger
 
@@ -110,4 +112,12 @@ async def finalise_decision(
         d.requested_units = requested_units
         d.risk_gbp = risk_gbp
         d.approved_by = approved_by
+        pair = d.pair
         await session.commit()
+
+    # Single point of truth for the decisions counter: every Decision row
+    # that gets finalised increments fx_agent_decisions_total exactly once.
+    # (The execution agent previously only inc'd it on autonomous OPEN/REJECT;
+    # supervised + HOLD + CLOSE were silently uncounted.)
+    with contextlib.suppress(Exception):
+        agent_decisions_total.labels(pair=pair, outcome=outcome).inc()

@@ -4,54 +4,145 @@
   "schemaVersion": 39,
   "version": 1,
   "refresh": "30s",
-  "time": {"from": "now-7d", "to": "now"},
-  "tags": ["fx-agent"],
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "tags": [
+    "fx-agent"
+  ],
   "panels": [
     {
       "type": "stat",
       "title": "Decisions / 24h",
-      "gridPos": {"x": 0, "y": 0, "w": 6, "h": 4},
-      "datasource": {"type": "prometheus", "uid": "prometheus"},
-      "targets": [{"expr": "increase(fx_agent_decisions_total[24h])"}]
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "increase(fx_agent_decisions_total{job=\"fx-agent-loop\"}[24h])"
+        }
+      ]
     },
     {
       "type": "stat",
       "title": "Rejected by risk",
-      "gridPos": {"x": 6, "y": 0, "w": 6, "h": 4},
-      "datasource": {"type": "prometheus", "uid": "prometheus"},
-      "targets": [{"expr": "increase(fx_agent_decisions_rejected_total[24h])"}]
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "increase(fx_agent_decisions_rejected_total{job=\"fx-agent-loop\"}[24h])"
+        }
+      ]
     },
     {
       "type": "stat",
       "title": "Mode",
-      "gridPos": {"x": 12, "y": 0, "w": 6, "h": 4},
-      "datasource": {"type": "prometheus", "uid": "prometheus"},
-      "targets": [{"expr": "fx_agent_mode"}],
-      "fieldConfig": {"defaults": {"mappings": [{"type": "value", "options": {"0": {"text": "SUPERVISED"}, "1": {"text": "AUTONOMOUS"}}}]}}
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "fx_agent_mode{job=\"fx-agent-loop\"}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "SUPERVISED"
+                },
+                "1": {
+                  "text": "AUTONOMOUS"
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     {
       "type": "stat",
       "title": "Kill switch",
-      "gridPos": {"x": 18, "y": 0, "w": 6, "h": 4},
-      "datasource": {"type": "prometheus", "uid": "prometheus"},
-      "targets": [{"expr": "fx_kill_switch_active"}]
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "fx_kill_switch_active{job=\"fx-agent-loop\"}"
+        }
+      ]
     },
     {
       "type": "timeseries",
       "title": "Decisions by outcome",
-      "gridPos": {"x": 0, "y": 4, "w": 24, "h": 8},
-      "datasource": {"type": "prometheus", "uid": "prometheus"},
-      "targets": [{"expr": "sum by (outcome) (rate(fx_agent_decisions_total[30m]))"}]
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum by (outcome) (rate(fx_agent_decisions_total{job=\"fx-agent-loop\"}[30m]))"
+        }
+      ]
     },
     {
       "type": "table",
       "title": "Recent decisions w/ reasoning",
-      "gridPos": {"x": 0, "y": 12, "w": 24, "h": 12},
-      "datasource": {"type": "postgres", "uid": "pg_fxagent"},
-      "targets": [{
-        "format": "table",
-        "rawSql": "SELECT ts, pair, outcome, side, confidence, rationale FROM decisions ORDER BY ts DESC LIMIT 100"
-      }]
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 24,
+        "h": 12
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "pg_fxagent"
+      },
+      "targets": [
+        {
+          "format": "table",
+          "rawSql": "SELECT ts, pair, outcome, side, confidence, rationale FROM decisions ORDER BY ts DESC LIMIT 100"
+        }
+      ]
     }
   ]
 }

@@ -4,45 +4,92 @@
   "schemaVersion": 39,
   "version": 1,
   "refresh": "1m",
-  "time": {"from": "now-30d", "to": "now"},
-  "tags": ["fx-agent"],
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "tags": [
+    "fx-agent"
+  ],
   "panels": [
     {
       "type": "timeseries",
       "title": "Prediction confidence by pair",
-      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
-      "datasource": {"type": "postgres", "uid": "pg_fxagent"},
-      "targets": [{
-        "format": "time_series",
-        "rawSql": "SELECT ts AS time, pair AS metric, confidence AS value FROM predictions WHERE $__timeFilter(ts) ORDER BY ts"
-      }]
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "pg_fxagent"
+      },
+      "targets": [
+        {
+          "format": "time_series",
+          "rawSql": "SELECT ts AS time, pair AS metric, confidence AS value FROM predictions WHERE $__timeFilter(ts) ORDER BY ts"
+        }
+      ]
     },
     {
       "type": "timeseries",
       "title": "Calibration error (ECE) by model",
-      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
-      "datasource": {"type": "postgres", "uid": "pg_fxagent"},
-      "targets": [{
-        "format": "time_series",
-        "rawSql": "SELECT computed_at AS time, model_name AS metric, ece AS value FROM calibrations WHERE $__timeFilter(computed_at) ORDER BY computed_at"
-      }]
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "pg_fxagent"
+      },
+      "targets": [
+        {
+          "format": "time_series",
+          "rawSql": "SELECT computed_at AS time, model_name AS metric, ece AS value FROM calibrations WHERE $__timeFilter(computed_at) ORDER BY computed_at"
+        }
+      ]
     },
     {
       "type": "timeseries",
-      "title": "Feature drift (PSI) — top features",
-      "gridPos": {"x": 0, "y": 8, "w": 24, "h": 8},
-      "datasource": {"type": "prometheus", "uid": "prometheus"},
-      "targets": [{"expr": "topk(10, fx_feature_psi)"}]
+      "title": "Feature drift (PSI) \u2014 top features",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "topk(10, fx_feature_psi{job=\"fx-agent-loop\"})"
+        }
+      ]
     },
     {
       "type": "table",
       "title": "Latest model artifacts (MLflow)",
-      "gridPos": {"x": 0, "y": 16, "w": 24, "h": 8},
-      "datasource": {"type": "postgres", "uid": "pg_fxagent"},
-      "targets": [{
-        "format": "table",
-        "rawSql": "SELECT name, version, trained_at, val_auc, val_logloss, mlflow_run_id FROM models ORDER BY trained_at DESC LIMIT 50"
-      }]
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "pg_fxagent"
+      },
+      "targets": [
+        {
+          "format": "table",
+          "rawSql": "SELECT name, version, trained_at, val_auc, val_logloss, mlflow_run_id FROM models ORDER BY trained_at DESC LIMIT 50"
+        }
+      ]
     }
   ]
 }

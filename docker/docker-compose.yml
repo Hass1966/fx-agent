@@ -110,6 +110,13 @@ services:
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_INSTALL_PLUGINS: ""
       GF_FEATURE_TOGGLES_ENABLE: "publicDashboards"
+      # Allow the React app to embed dashboards via iframe (LAN-only deployment).
+      GF_SECURITY_ALLOW_EMBEDDING: "true"
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_NAME: "Main Org."
+      GF_AUTH_ANONYMOUS_ORG_ROLE: "Viewer"
+      GF_AUTH_DISABLE_LOGIN_FORM: "false"
+      GF_USERS_DEFAULT_THEME: "dark"
     ports:
       - "${FX_GRAFANA_PORT:-3003}:3000"
     volumes:

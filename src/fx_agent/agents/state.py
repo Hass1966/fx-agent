@@ -38,6 +38,12 @@ class AgentState(TypedDict, total=False):
     risk_gbp: float | None
     sizing_multiplier: float
 
+    # Close-on-flip: Risk Agent sets these when the opposite-side signal
+    # has enough conviction to flatten the existing position.
+    close_existing: bool
+    close_existing_side: str           # the side we're closing (LONG/SHORT)
+    close_reason: str
+
     # ---- execution agent ----
     executed: bool
     outcome: str                       # OPEN/CLOSE/HOLD/REJECT

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
 from datetime import UTC, datetime
 
 from sqlalchemy import select, update
 
+from ..alerts import Alert, AlertDispatcher, AlertTier
 from ..db.engine import get_session
 from ..db.models import KillSwitchState, RiskEvent
 from ..logging_setup import get_logger
@@ -43,6 +45,20 @@ class CircuitBreaker:
             await session.commit()
         kill_switch_active.set(1)
         _log.error("risk.circuit_breaker.tripped", reason=reason)
+        # Wake the operator. Failure to dispatch is logged but never raises —
+        # the breaker tripping is more important than the page going through.
+        with contextlib.suppress(Exception):
+            await AlertDispatcher().send(
+                Alert(
+                    tier=AlertTier.CRITICAL,
+                    title="fx-agent kill switch tripped",
+                    body=(
+                        f"Reason: {reason}\n"
+                        f"All new trades blocked until manual reset.\n"
+                        f"Open positions remain — flatten via OANDA UI if needed."
+                    ),
+                )
+            )
 
     async def reset(self, *, reason: str = "manual reset") -> None:
         async with get_session() as session:

@@ -15,16 +15,28 @@ _MODE_KEY = "agent_mode_override"
 
 class ModeOut(BaseModel):
     mode: str
+    signal_mode: str
+    signal_mode_source: str  # "env" | "settings_default"
 
 
 @router.get("", response_model=ModeOut)
 async def get_mode() -> ModeOut:
-    """Active mode is the DB override if present, else `.env` default."""
+    """Active execution mode + active signal source.
+
+    Execution mode honours a DB override (`risk_config.agent_mode_override`)
+    if present, falling back to the env's `AGENT_MODE`.
+    Signal mode is read from env directly (no DB override yet — change via
+    `.env` and restart the loop).
+    """
+    settings = get_settings()
     async with get_session() as session:
         row = await session.scalar(select(RiskConfig).where(RiskConfig.key == _MODE_KEY))
-    if row is not None:
-        return ModeOut(mode=str(row.value))
-    return ModeOut(mode=get_settings().agent_mode)
+    mode = str(row.value) if row is not None else settings.agent_mode
+    return ModeOut(
+        mode=mode,
+        signal_mode=settings.signal_mode,
+        signal_mode_source="env",
+    )
 
 
 class ModePatch(BaseModel):
@@ -44,4 +56,9 @@ async def set_mode(payload: ModePatch) -> ModeOut:
         else:
             row.value = payload.mode
         await session.commit()
-    return ModeOut(mode=payload.mode)
+    settings = get_settings()
+    return ModeOut(
+        mode=payload.mode,
+        signal_mode=settings.signal_mode,
+        signal_mode_source="env",
+    )

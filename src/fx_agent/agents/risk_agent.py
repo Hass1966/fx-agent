@@ -83,11 +83,40 @@ async def risk_node(state: AgentState) -> AgentState:
         await _record(state, started_at, "confidence_below_min")
         return state
 
-    # respect max open positions
+    # Existing-position policy:
+    #   - SAME side as proposed   -> REJECT (no stacking)
+    #   - OPPOSITE side + strong  -> CLOSE the existing position (close-on-flip)
+    #   - OPPOSITE side + weak    -> REJECT (don't churn on noise; SL/TP rides)
+    # Plus a global cap on the number of open positions across all pairs.
+    proposed_side = Side.LONG if prob_up >= 0.5 else Side.SHORT
     async with get_session() as session:
         n_open = await session.scalar(
             select(func.count(Position.id)).where(Position.status == PositionStatus.OPEN.value)
         )
+        side_rows = (await session.execute(
+            select(Position.side, func.sum(Position.units))
+            .where(
+                Position.pair == pair,
+                Position.status == PositionStatus.OPEN.value,
+            )
+            .group_by(Position.side)
+        )).all()
+
+    long_units = 0
+    short_units = 0
+    for side_value, total in side_rows:
+        if side_value == Side.LONG.value:
+            long_units = int(total or 0)
+        elif side_value == Side.SHORT.value:
+            short_units = int(total or 0)
+    existing_side: Side | None
+    if long_units > 0 and short_units == 0:
+        existing_side = Side.LONG
+    elif short_units > 0 and long_units == 0:
+        existing_side = Side.SHORT
+    else:
+        existing_side = None  # either no positions or both sides (treat as flat)
+
     if (n_open or 0) >= limits.max_open_positions:
         state.update(
             risk_ok=False, risk_reason="max_positions_reached",
@@ -96,6 +125,42 @@ async def risk_node(state: AgentState) -> AgentState:
         )
         agent_decisions_rejected_total.labels(pair=pair, reason="max_positions").inc()
         await _record(state, started_at, "max_positions_reached")
+        return state
+
+    if existing_side is not None:
+        if existing_side == proposed_side:
+            # Same direction — no stacking.
+            state.update(
+                risk_ok=False, risk_reason="position_already_open",
+                side=None, units=0, stop_loss_price=None, take_profit_price=None,
+                risk_gbp=0.0, sizing_multiplier=1.0,
+            )
+            agent_decisions_rejected_total.labels(pair=pair, reason="already_open").inc()
+            await _record(state, started_at, "position_already_open")
+            return state
+        if confidence >= limits.min_signal_confidence:
+            # Opposite-side signal with conviction → CLOSE the existing leg.
+            # Execution agent handles the broker close; we don't open a new
+            # one in the same tick.
+            state.update(
+                risk_ok=False, risk_reason="close_on_flip",
+                close_existing=True,
+                close_existing_side=existing_side.value,
+                close_reason=f"signal_flip to {proposed_side.value} at conf {confidence:.2f}",
+                side=None, units=0, stop_loss_price=None, take_profit_price=None,
+                risk_gbp=0.0, sizing_multiplier=1.0,
+            )
+            agent_decisions_rejected_total.labels(pair=pair, reason="close_on_flip").inc()
+            await _record(state, started_at, "close_on_flip")
+            return state
+        # Opposite but weak — let SL/TP ride.
+        state.update(
+            risk_ok=False, risk_reason="opposite_low_confidence",
+            side=None, units=0, stop_loss_price=None, take_profit_price=None,
+            risk_gbp=0.0, sizing_multiplier=1.0,
+        )
+        agent_decisions_rejected_total.labels(pair=pair, reason="opposite_low_conf").inc()
+        await _record(state, started_at, "opposite_low_confidence")
         return state
 
     dd = DrawdownStateMachine(limits)
@@ -122,7 +187,7 @@ async def risk_node(state: AgentState) -> AgentState:
             cluster_size_for_pair = max(1, len(c.pairs))
             break
 
-    side = Side.LONG if prob_up >= 0.5 else Side.SHORT
+    side = proposed_side
     atr = await _atr14(pair)
 
     # ref price = latest bar close (intraday-aware version would use bid/ask)
