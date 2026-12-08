@@ -38,10 +38,10 @@ All secrets live in `/home/hassan/projects/fx-agent/.env`, which is in
 
 | Key | Where it's used | Notes |
 |---|---|---|
-| `OANDA_API_TOKEN` | broker auth | **rotate after testing**, leaked in chat |
-| `OANDA_ACCOUNT_ID` | `101-004-39419788-001` | practice GBP account, starts at £100k |
-| `FRED_API_KEY` | macro data | **rotate after testing**, leaked in chat |
-| `POSTGRES_PASSWORD` | `fxagent_local_dev_pw` | local-only |
+| `OANDA_API_TOKEN` | broker auth | rotate regularly |
+| `OANDA_ACCOUNT_ID` | broker account | practice GBP account, starts at £100k |
+| `FRED_API_KEY` | macro data | rotate regularly |
+| `POSTGRES_PASSWORD` | local Postgres | local-only, set in `.env` |
 | Grafana login | `admin / admin` | change via Grafana UI if exposed |
 
 To rotate the OANDA token: log into <https://www.oanda.com> →
@@ -492,9 +492,9 @@ ollama pull nomic-embed-text
 The example template is in `.env.example`. Copy it and re-paste:
 
 - OANDA token: regenerate via OANDA UI → "Manage API Access".
-- OANDA account ID: `101-004-39419788-001`.
+- OANDA account ID: shown in the OANDA practice account dashboard.
 - FRED key: regenerate at <https://fred.stlouisfed.org/docs/api/api_key.html>.
-- Postgres password: `fxagent_local_dev_pw` (or change & redo docker volume).
+- Postgres password: the value used when the Docker volume was created (or change it and recreate the volume).
 
 ---
 

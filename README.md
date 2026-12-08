@@ -77,11 +77,11 @@ module boundary.
 
 ## Verification status
 
-- Unit-test suite (22 tests covering config, FX-to-GBP arithmetic, the four
-  risk-limit budgets, correlation cluster sizing, feature engineering, isotonic
-  calibration & ECE, RAG chunker, alerts router): **passing** locally with a
-  minimum dep install (`pydantic`, `pandas`, `scikit-learn`, `httpx`,
-  `structlog`, `prometheus-client`, `sqlalchemy`).
+- Unit-test suite (86 tests covering config, FX-to-GBP arithmetic, the four
+  risk-limit budgets, drawdown logic, close-on-flip, correlation cluster
+  sizing, feature engineering, isotonic calibration & ECE, backtesting, the
+  live signal path, RAG chunker, alerts router): **passing**, and run by
+  GitHub Actions (`.github/workflows/ci.yml`) on every push and pull request.
 - Full install (`make install`) pulls the heavier deps (`torch`,
   `sentence-transformers`, `lightgbm`, `faiss-cpu`, `langgraph`, `fastapi`,
   `mlflow`, `prefect`) which are required to run training, the agent loop,
